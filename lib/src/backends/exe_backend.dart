@@ -5,4 +5,10 @@ class ExeCompilerBackend extends DartCompilerBackend {
 
   @override
   String get name => 'exe';
+
+  @override
+  String get extension => '.exe';
+
+  @override
+  String get defaultOutputDirectory => 'bin/workers';
 }

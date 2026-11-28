@@ -43,6 +43,34 @@ BuildLogger getLogger({String tag = '', void Function(String)? log}) {
   );
 }
 
+BuildLogger getMemoryLogger({String tag = '', required List<String> logs}) {
+  final trace = logs.add;
+
+  tag = tag.isEmpty ? '[HOOK]' : '[$tag]';
+
+  final sw = Stopwatch()..start();
+  return (
+    log: (String message) {
+      trace('$tag [${sw.elapsed}] $message');
+    },
+    logAndThrow: (String message) {
+      trace('$tag [${sw.elapsed}] $message');
+      throw Exception('$tag $message');
+    }
+  );
+}
+
+BuildLogger getNulLogger({String tag = ''}) {
+  tag = tag.isEmpty ? '[HOOK]' : '[$tag]';
+
+  return (
+    log: (String message) {},
+    logAndThrow: (String message) {
+      throw Exception('$tag $message');
+    }
+  );
+}
+
 extension ProcessExt on Process {
   Future<({int exitCode, List<String> outputLines})> get result async {
     final output = <String>[];

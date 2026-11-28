@@ -48,22 +48,28 @@ out.exe: C:\My\ Project\worker.dart file:///C:/Dart/sdk/lib/core.dart
       );
     });
 
-    test('WasmCompilerBackend parses wasm depfile with Windows drive letters without truncating', () {
+    test(
+        'WasmCompilerBackend parses wasm depfile with Windows drive letters without truncating',
+        () {
       const content =
           r'C:\_Projects\github\squadron\test/workers/wasm/echo_worker.dart.wasm: C:\_Projects\github\squadron\test\workers\wasm\echo_worker.dart C:\_Projects\github\squadron\lib\src\worker\worker_response.dart';
       final deps = const WasmCompilerBackend().parseDepfile(content, null);
       expect(deps.length, equals(2));
       expect(
         deps[0],
-        equals(r'C:\_Projects\github\squadron\test\workers\wasm\echo_worker.dart'),
+        equals(
+            r'C:\_Projects\github\squadron\test\workers\wasm\echo_worker.dart'),
       );
       expect(
         deps[1],
-        equals(r'C:\_Projects\github\squadron\lib\src\worker\worker_response.dart'),
+        equals(
+            r'C:\_Projects\github\squadron\lib\src\worker\worker_response.dart'),
       );
     });
 
-    test('JsCompilerBackend parses js depfile with line-delimited file:/// URIs', () {
+    test(
+        'JsCompilerBackend parses js depfile with line-delimited file:/// URIs',
+        () {
       const content = '''
 file:///C:/Flutter/src/flutter/bin/cache/dart-sdk/lib/_internal/dart2js_platform.dill
 file:///C:/Flutter/src/flutter/bin/cache/dart-sdk/lib/libraries.json

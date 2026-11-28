@@ -5,4 +5,10 @@ class WasmCompilerBackend extends DartCompilerBackend {
 
   @override
   String get name => 'wasm';
+
+  @override
+  String get extension => '.wasm';
+
+  @override
+  String get defaultOutputDirectory => 'web/workers';
 }

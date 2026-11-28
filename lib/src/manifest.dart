@@ -169,7 +169,7 @@ class SquadronManifest {
   /// Finds the package root by searching upwards from [startDir] for a directory containing `pubspec.yaml`.
   static Future<String> findPackageRoot([String? startDir]) async {
     var dir = Directory(startDir ?? Directory.current.absolute.path).absolute;
-    while (!await File(path.join(dir.path, 'pubspec.yaml')).exists()) {
+    while (!File(path.join(dir.path, 'pubspec.yaml')).existsSync()) {
       if (dir.parent.path == dir.path) {
         return Directory.current.absolute.path;
       }
@@ -294,11 +294,11 @@ class SquadronManifest {
       if (dir == null) return null;
 
       final yamlFile = File(path.join(dir.path, 'squadron.manifest.yaml'));
-      if (await yamlFile.exists()) {
+      if (yamlFile.existsSync()) {
         file = yamlFile;
       } else {
         final bareFile = File(path.join(dir.path, 'squadron.manifest'));
-        if (await bareFile.exists()) {
+        if (bareFile.existsSync()) {
           file = bareFile;
         }
       }

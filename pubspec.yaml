@@ -11,12 +11,13 @@ dependencies:
   hooks: any
   code_assets: any
   data_assets: any
+  args: any
+  path: any
 
 dev_dependencies:
   hooks_runner: any
   lints: any
   test: any
-  path: any
   yaml: any
 
 topics:

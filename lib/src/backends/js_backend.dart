@@ -9,6 +9,12 @@ class JsCompilerBackend extends DartCompilerBackend {
   String get name => 'js';
 
   @override
+  String get extension => '.js';
+
+  @override
+  String get defaultOutputDirectory => 'web/workers';
+
+  @override
   bool get supportsDepfileArg => false;
 
   @override

@@ -70,7 +70,9 @@ void main() {
       );
     });
 
-    test('isTargetUpToDate detects modifications in source, deps, output, or flags', () async {
+    test(
+        'isTargetUpToDate detects modifications in source, deps, output, or flags',
+        () async {
       final srcFile = File(path.join(tempDir.path, 'lib/worker.dart'))
         ..createSync(recursive: true)
         ..writeAsStringSync('void main() {}');
@@ -99,11 +101,13 @@ void main() {
       );
 
       // 1. Unmodified target is up-to-date
-      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path), isTrue);
+      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path),
+          isTrue);
 
       // 2. Modifying dependency invalidates target
       depFile.writeAsStringSync('class SharedModified {}');
-      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path), isFalse);
+      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path),
+          isFalse);
 
       // Re-update cache
       await cache.updateTarget(
@@ -111,11 +115,13 @@ void main() {
         projectRoot: tempDir.path,
         dependencies: [srcFile.path, depFile.path],
       );
-      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path), isTrue);
+      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path),
+          isTrue);
 
       // 3. Modifying output file invalidates target
       outFile.writeAsStringSync('// corrupted js output');
-      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path), isFalse);
+      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path),
+          isFalse);
 
       // Restore output file & re-update cache
       outFile.writeAsStringSync('// js output');
@@ -124,7 +130,8 @@ void main() {
         projectRoot: tempDir.path,
         dependencies: [srcFile.path, depFile.path],
       );
-      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path), isTrue);
+      expect(await cache.isTargetUpToDate(target, projectRoot: tempDir.path),
+          isTrue);
 
       // 4. Changing defines invalidates target
       final targetChangedDefines = CompilationTarget(
@@ -135,12 +142,15 @@ void main() {
         optimizationLevel: '2',
       );
       expect(
-        await cache.isTargetUpToDate(targetChangedDefines, projectRoot: tempDir.path),
+        await cache.isTargetUpToDate(targetChangedDefines,
+            projectRoot: tempDir.path),
         isFalse,
       );
     });
 
-    test('BuildCache internal file hash cache reuses cached hashes for shared dependencies', () async {
+    test(
+        'BuildCache internal file hash cache reuses cached hashes for shared dependencies',
+        () async {
       final sharedDep = File(path.join(tempDir.path, 'lib/common.dart'))
         ..createSync(recursive: true)
         ..writeAsStringSync('class Common {}');

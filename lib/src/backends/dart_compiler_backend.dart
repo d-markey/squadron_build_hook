@@ -7,7 +7,7 @@ import '../compiler.dart';
 import '../utils.dart';
 import 'compiler_backend.dart';
 
-abstract class DartCompilerBackend implements CompilerBackend {
+abstract class DartCompilerBackend extends CompilerBackend {
   const DartCompilerBackend();
 
   @override
@@ -129,7 +129,7 @@ abstract class DartCompilerBackend implements CompilerBackend {
     if (exitCode == 0) {
       logger.log('* $resolvedSource --> $resolvedOutput: success');
       final depFileObj = File(resolvedDepfile);
-      if (await depFileObj.exists()) {
+      if (depFileObj.existsSync()) {
         try {
           final content = await depFileObj.readAsString();
           dependencies.addAll(parseDepfile(content, projectRoot));

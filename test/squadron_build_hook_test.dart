@@ -28,6 +28,8 @@ void main() {
         workersLoaded: 2,
         totalTargets: 4,
         compiledTargets: 4,
+        skippedTargets: 0,
+        failedTargets: 0,
         workersNotCompiled: [],
       );
       expect(successResult.success, isTrue);
@@ -36,6 +38,8 @@ void main() {
         workersLoaded: 2,
         totalTargets: 4,
         compiledTargets: 2,
+        skippedTargets: 0,
+        failedTargets: 0,
         workersNotCompiled: ['lib/ambiguous_worker.dart'],
       );
       expect(partialResult.success, isFalse);
@@ -63,14 +67,14 @@ void main() {
 
       // 3. Create worker 2: ambiguous (two candidate entrypoints for exe)
       final w2Source = 'lib/services/service2.dart';
-      File(path.join(tempDir.path, 'lib/workers/service2_worker_entrypoint.dart'))
+      File(path.join(
+          tempDir.path, 'lib/workers/service2_worker_entrypoint.dart'))
         ..createSync(recursive: true)
-        ..writeAsStringSync(
-            'import \'$w2Source\';'
-            'void main() { runWorkerProcess(); }'
-        ); // candidate 1 (locateByEndpointUsage)
+        ..writeAsStringSync('import \'$w2Source\';'
+            'void main() { runWorkerProcess(); }'); // candidate 1 (locateByEndpointUsage)
       File(path.join(tempDir.path, 'lib/workers/service2.vm.g.dart'))
-        ..writeAsStringSync('void main() {}'); // candidate 2 (locateByNamingConventions)
+        ..writeAsStringSync(
+            'void main() {}'); // candidate 2 (locateByNamingConventions)
 
       // 4. Create squadron.manifest.yaml
       File(path.join(tempDir.path, 'squadron.manifest.yaml'))
@@ -110,7 +114,9 @@ workers:
       }
     });
 
-    test('standalone build caches dependencies and skips up-to-date targets on 2nd run', () async {
+    test(
+        'standalone build caches dependencies and skips up-to-date targets on 2nd run',
+        () async {
       File(path.join(tempDir.path, 'pubspec.yaml'))
           .writeAsStringSync('name: test_pkg\nenvironment:\n  sdk: ^3.4.0\n');
 
@@ -118,10 +124,10 @@ workers:
       final sFile = File(path.join(tempDir.path, wSource))
         ..createSync(recursive: true)
         ..writeAsStringSync('class Service1 {}');
-      final sGen =
-          File(path.join(tempDir.path, 'lib/services/service1.vm.g.dart'))
-            ..writeAsStringSync(
-                "import 'service1.dart';\nvoid main() { final _ = Service1(); }");
+      final sGen = File(
+          path.join(tempDir.path, 'lib/services/service1.vm.g.dart'))
+        ..writeAsStringSync(
+            "import 'service1.dart';\nvoid main() { final _ = Service1(); }");
       final outFile =
           File(path.join(tempDir.path, 'bin/workers/service1.vm.g.dart.exe'));
 
@@ -155,7 +161,8 @@ workers:
         final result2 = await runStandalone(logger: logger2);
 
         expect(result2.success, isTrue);
-        expect(result2.compiledTargets, equals(1));
+        expect(result2.compiledTargets, equals(0));
+        expect(result2.skippedTargets, equals(1));
         expect(logs2.any((l) => l.contains('is up-to-date (skipped)')), isTrue);
 
         // --- THIRD RUN (Modify source) ---
@@ -168,8 +175,49 @@ workers:
         expect(result3.success, isTrue);
         expect(result3.compiledTargets, equals(1));
         expect(logs3.any((l) => l.contains('Compiling [exe]')), isTrue);
-        expect(result3.compiledTargets, equals(1));
-        expect(logs3.any((l) => l.contains('Compiling [exe]')), isTrue);
+      } finally {
+        Directory.current = initialDir;
+      }
+    });
+
+    test('runStandalone with RunMode.dryRun does not compile targets',
+        () async {
+      File(path.join(tempDir.path, 'pubspec.yaml'))
+          .writeAsStringSync('name: test_pkg\nenvironment:\n  sdk: ^3.4.0\n');
+
+      final wSource = 'lib/services/service1.dart';
+      File(path.join(tempDir.path, wSource))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('class Service1 {}');
+      final sGen =
+          File(path.join(tempDir.path, 'lib/services/service1.vm.g.dart'))
+            ..writeAsStringSync("void main() {}");
+      final outFile =
+          File(path.join(tempDir.path, 'bin/workers/service1.vm.g.dart.exe'));
+
+      File(path.join(tempDir.path, 'squadron.manifest.yaml'))
+          .writeAsStringSync('''
+workers:
+  - source: $wSource
+    targets:
+      - compiler: exe
+        source: ${path.relative(sGen.path, from: tempDir.path)}
+        output: ${path.relative(outFile.path, from: tempDir.path)}
+''');
+
+      final initialDir = Directory.current;
+      try {
+        Directory.current = tempDir;
+        final logs = <String>[];
+        final logger = getLogger(tag: 'DRY', log: (line) => logs.add(line));
+        final result = await runStandalone(
+            runMode: RunMode.dryRun,
+            reportMode: ReportMode.fullDetails,
+            logger: logger);
+
+        expect(result.success, isTrue);
+        expect(logs.any((l) => l.contains('[Dry-run]')), isTrue);
+        expect(outFile.existsSync(), isFalse);
       } finally {
         Directory.current = initialDir;
       }

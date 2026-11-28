@@ -4,9 +4,8 @@ library;
 import 'dart:io';
 
 import 'package:path/path.dart' as path;
-import 'package:test/test.dart';
-
 import 'package:squadron_build_hook/squadron_build_hook.dart';
+import 'package:test/test.dart';
 
 class FakeCompilerBackend extends CompilerBackend {
   FakeCompilerBackend(this.name, {this.supportsDepfileArg = true});
@@ -24,7 +23,11 @@ class FakeCompilerBackend extends CompilerBackend {
 
   @override
   List<String> parseDepfile(String content, String? projectRoot) {
-    return content.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    return content
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((s) => s.isNotEmpty)
+        .toList();
   }
 
   @override
@@ -38,12 +41,14 @@ class FakeCompilerBackend extends CompilerBackend {
     required BuildLogger logger,
   }) async {
     compileCallCount++;
-    final outFile = File(path.isAbsolute(output) ? output : path.join(projectRoot, output));
+    final outFile =
+        File(path.isAbsolute(output) ? output : path.join(projectRoot, output));
     outFile.parent.createSync(recursive: true);
     outFile.writeAsStringSync('fake compiled $name');
 
     if (depfile != null) {
-      final depFileObj = File(path.isAbsolute(depfile) ? depfile : path.join(projectRoot, depfile));
+      final depFileObj = File(
+          path.isAbsolute(depfile) ? depfile : path.join(projectRoot, depfile));
       depFileObj.parent.createSync(recursive: true);
       depFileObj.writeAsStringSync('dep1.dart dep2.dart');
     }
@@ -84,7 +89,8 @@ file:///C:/path/to/file2.dart
       expect(deps[0], contains('file1.dart'));
     });
 
-    test('ExeCompilerBackend and WasmCompilerBackend parse .d format correctly', () {
+    test('ExeCompilerBackend and WasmCompilerBackend parse .d format correctly',
+        () {
       final exe = const ExeCompilerBackend();
       final wasm = const WasmCompilerBackend();
 
@@ -104,8 +110,10 @@ file:///C:/path/to/file2.dart
       expect(depsWasm, equals(['/path/dep1.dart', '/path/dep2.dart']));
     });
 
-    test('runStandalone accepts custom registry with fake backend compilers', () async {
-      final tempDir = await Directory.systemTemp.createTemp('fake_registry_test_');
+    test('runStandalone accepts custom registry with fake backend compilers',
+        () async {
+      final tempDir =
+          await Directory.systemTemp.createTemp('fake_registry_test_');
       try {
         File(path.join(tempDir.path, 'pubspec.yaml'))
             .writeAsStringSync('name: test_pkg\nenvironment:\n  sdk: ^3.4.0\n');
@@ -145,6 +153,30 @@ workers:
           await tempDir.delete(recursive: true);
         }
       }
+    });
+
+    test(
+        'CompilerBackends provide extension and defaultOutputDirectory and inferOutput correctly',
+        () {
+      final exe = const ExeCompilerBackend();
+      expect(exe.extension, equals('.exe'));
+      expect(exe.defaultOutputDirectory, equals('bin/workers'));
+      expect(exe.inferOutput('lib/service.dart'),
+          equals('bin/workers/service.dart.exe'));
+      expect(exe.inferOutput('lib/service.dart', 'custom_dir'),
+          equals('custom_dir/service.dart.exe'));
+
+      final js = const JsCompilerBackend();
+      expect(js.extension, equals('.js'));
+      expect(js.defaultOutputDirectory, equals('web/workers'));
+      expect(js.inferOutput('lib/service.dart'),
+          equals('web/workers/service.dart.js'));
+
+      final wasm = const WasmCompilerBackend();
+      expect(wasm.extension, equals('.wasm'));
+      expect(wasm.defaultOutputDirectory, equals('web/workers'));
+      expect(wasm.inferOutput('lib/service.dart'),
+          equals('web/workers/service.dart.wasm'));
     });
   });
 }

@@ -6,12 +6,14 @@ import 'package:path/path.dart' as path;
 import 'manifest.dart';
 import 'utils.dart';
 
-/// 64-bit FNV-1a content hashing for files and byte sequences.
-int _computeBytesHash(List<int> bytes) {
+/// 64-bit FNV-1a content hashing for byte streams.
+Future<int> _computeStreamHash(Stream<List<int>> stream) async {
   int hash = -3750763034362895579; // 14695981039346656037 in signed 64-bit int
-  for (final b in bytes) {
-    hash ^= b;
-    hash = (hash * 1099511628211);
+  await for (final chunk in stream) {
+    for (int i = 0; i < chunk.length; i++) {
+      hash ^= chunk[i];
+      hash = (hash * 1099511628211).toSigned(64);
+    }
   }
   return hash;
 }
@@ -80,10 +82,16 @@ class TargetCacheEntry {
 }
 
 class _FileHashEntry {
-  _FileHashEntry(this.hash, this.modified, this.size);
+  _FileHashEntry(this.hash, FileStat stat)
+      : microseconds = stat.modified.microsecondsSinceEpoch,
+        size = stat.size;
+
   final int hash;
-  final DateTime modified;
+  final int microseconds;
   final int size;
+
+  bool matchesStat(FileStat stat) =>
+      stat.size == size && stat.modified.microsecondsSinceEpoch == microseconds;
 }
 
 class BuildCache {
@@ -105,20 +113,16 @@ class BuildCache {
 
     final future = (() async {
       try {
-        final stat = await file.stat();
+        final stat = file.statSync();
         if (stat.type == FileSystemEntityType.notFound) return 0;
 
         final cached = _fileHashCache[normPath];
-        if (cached != null &&
-            cached.modified.isAtSameMomentAs(stat.modified) &&
-            cached.size == stat.size) {
+        if (cached != null && cached.matchesStat(stat)) {
           return cached.hash;
         }
 
-        final bytes = await file.readAsBytes();
-        final hash = _computeBytesHash(bytes);
-        _fileHashCache[normPath] =
-            _FileHashEntry(hash, stat.modified, stat.size);
+        final hash = await _computeStreamHash(file.openRead());
+        _fileHashCache[normPath] = _FileHashEntry(hash, stat);
         return hash;
       } catch (_) {
         return 0;
@@ -155,7 +159,7 @@ class BuildCache {
 
   static Future<BuildCache> load(String projectRoot) async {
     final file = File(cacheFilePath(projectRoot));
-    if (!await file.exists()) {
+    if (!file.existsSync()) {
       return BuildCache();
     }
     try {
@@ -184,11 +188,10 @@ class BuildCache {
       };
 
   static String normalizePath(String p, [String? projectRoot]) {
-    final absPath = (projectRoot != null &&
-            projectRoot.isNotEmpty &&
-            !path.isAbsolute(p))
-        ? path.join(projectRoot, p)
-        : p;
+    final absPath =
+        (projectRoot != null && projectRoot.isNotEmpty && !path.isAbsolute(p))
+            ? path.join(projectRoot, p)
+            : p;
     final canonical = path.canonicalize(absPath);
     return Platform.isWindows ? canonical.toLowerCase() : canonical;
   }
@@ -201,57 +204,42 @@ class BuildCache {
     final targetKey = normalizePath(target.output, projectRoot);
     final entry = targets[targetKey];
     if (entry == null) {
-      logger?.log('Cache miss: no target entry for $targetKey');
       return false;
     }
 
     if (entry.compiler != target.compiler) {
-      logger?.log(
-          'Cache miss: compiler mismatch (${entry.compiler} vs ${target.compiler})');
       return false;
     }
     if (normalizePath(entry.source, projectRoot) !=
         normalizePath(target.source, projectRoot)) {
-      logger?.log('Cache miss: source mismatch');
       return false;
     }
     if (entry.optimizationLevel != target.optimizationLevel) {
-      logger?.log('Cache miss: opt level mismatch');
       return false;
     }
     if (!_mapsEqual(entry.defines, target.defines)) {
-      logger?.log('Cache miss: defines mismatch');
       return false;
     }
 
     // Check output file
     final outFile = File(normalizePath(target.output, projectRoot));
-    if (!await outFile.exists()) {
-      logger?.log('Cache miss: output file does not exist: ${outFile.path}');
-      return false;
-    }
     if (await computeFileHash(outFile, projectRoot) != entry.outputHash) {
-      logger?.log('Cache miss: output file hash mismatch');
       return false;
     }
 
-    // Check dependencies
+    // Check dependencies concurrently in parallel
     if (entry.dependencies.isEmpty) {
-      logger?.log('Cache miss: no dependencies recorded');
       return false;
     }
-    for (final depEntry in entry.dependencies.entries) {
-      final depFile = File(depEntry.key);
-      if (!await depFile.exists()) {
-        logger?.log(
-            'Cache miss: dependency file does not exist: ${depEntry.key}');
-        return false;
-      }
-      if (await computeFileHash(depFile, projectRoot) != depEntry.value) {
-        logger?.log(
-            'Cache miss: dependency file hash mismatch: ${depEntry.key}');
-        return false;
-      }
+    final depResults = await Future.wait(
+      entry.dependencies.entries.map((depEntry) async {
+        final currentHash =
+            await computeFileHash(File(depEntry.key), projectRoot);
+        return currentHash == depEntry.value;
+      }),
+    );
+    if (depResults.contains(false)) {
+      return false;
     }
 
     return true;
@@ -264,17 +252,20 @@ class BuildCache {
   }) async {
     final targetKey = normalizePath(target.output, projectRoot);
     final outFile = File(normalizePath(target.output, projectRoot));
-    final outputHash =
-        await outFile.exists() ? await computeFileHash(outFile, projectRoot) : 0;
+    final outputHash = await computeFileHash(outFile, projectRoot);
 
-    final depHashes = <String, int>{};
-    for (final dep in dependencies) {
-      final normPath = normalizePath(dep, projectRoot);
-      final depFile = File(normPath);
-      if (await depFile.exists()) {
-        depHashes[normPath] = await computeFileHash(depFile, projectRoot);
-      }
-    }
+    final depPairs = await Future.wait(
+      dependencies.map((dep) async {
+        final normPath = normalizePath(dep, projectRoot);
+        final hash = await computeFileHash(File(normPath), projectRoot);
+        return (normPath, hash);
+      }),
+    );
+
+    final depHashes = <String, int>{
+      for (final (normPath, hash) in depPairs)
+        if (hash != 0) normPath: hash,
+    };
 
     targets[targetKey] = TargetCacheEntry(
       compiler: target.compiler,
@@ -295,6 +286,79 @@ class BuildCache {
     final entry = targets[targetKey];
     if (entry == null) return const [];
     return entry.dependencies.keys.toList();
+  }
+
+  Future<List<String>> getOutOfDateReasons(
+    CompilationTarget target, {
+    required String projectRoot,
+    bool onlyFirst = false,
+  }) async {
+    final targetKey = normalizePath(target.output, projectRoot);
+    final entry = targets[targetKey];
+    if (entry == null) {
+      return ['Target [${target.compiler}] missing output'];
+    }
+
+    final reasons = <String>[];
+
+    if (entry.compiler != target.compiler) {
+      final r =
+          'Target [${target.compiler}] compiler mismatch: cached (${entry.compiler}) vs target (${target.compiler})';
+      if (onlyFirst) return [r];
+      reasons.add(r);
+    }
+    if (normalizePath(entry.source, projectRoot) !=
+        normalizePath(target.source, projectRoot)) {
+      final r =
+          'Target [${target.compiler}] source mismatch: cached (${entry.source}) vs target (${target.source})';
+      if (onlyFirst) return [r];
+      reasons.add(r);
+    }
+    if (entry.optimizationLevel != target.optimizationLevel) {
+      final r =
+          'Target [${target.compiler}] optimization level changed from ${entry.optimizationLevel} to ${target.optimizationLevel}';
+      if (onlyFirst) return [r];
+      reasons.add(r);
+    }
+    if (!_mapsEqual(entry.defines, target.defines)) {
+      final r =
+          'Target [${target.compiler}] defines changes: cached ${entry.defines} vs target ${target.defines}';
+      if (onlyFirst) return [r];
+      reasons.add(r);
+    }
+
+    final outFile = File(normalizePath(target.output, projectRoot));
+    final currentHash = await computeFileHash(outFile, projectRoot);
+    if (currentHash == 0) {
+      final r = 'Target [${target.compiler}] missing output';
+      if (onlyFirst) return [r];
+      reasons.add(r);
+    } else if (currentHash != entry.outputHash) {
+      final r = 'Target [${target.compiler}] output file hash changed';
+      if (onlyFirst) return [r];
+      reasons.add(r);
+    }
+
+    if (entry.dependencies.isNotEmpty) {
+      final depResults = await Future.wait(
+        entry.dependencies.entries.map((depEntry) async {
+          final currentDepHash =
+              await computeFileHash(File(depEntry.key), projectRoot);
+          return (depEntry, currentDepHash);
+        }),
+      );
+
+      for (final (depEntry, currentDepHash) in depResults) {
+        if (currentDepHash != depEntry.value) {
+          final r =
+              'Target [${target.compiler}] dependency change: ${path.basename(depEntry.key)}';
+          if (onlyFirst) return [r];
+          reasons.add(r);
+        }
+      }
+    }
+
+    return reasons;
   }
 
   bool _mapsEqual(Map<String, String> m1, Map<String, String> m2) {

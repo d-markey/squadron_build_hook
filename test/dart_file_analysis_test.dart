@@ -13,7 +13,8 @@ void main() {
     late Directory tempDir;
 
     setUp(() async {
-      tempDir = await Directory.systemTemp.createTemp('dart_file_analysis_test_');
+      tempDir =
+          await Directory.systemTemp.createTemp('dart_file_analysis_test_');
     });
 
     tearDown(() async {

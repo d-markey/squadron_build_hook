@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
+import '../backends/compiler_registry.dart';
 import '../dart_file_analysis.dart';
 import '../manifest.dart';
 import '../utils.dart';
@@ -10,40 +11,13 @@ part 'heuristics_by_entry_point.dart';
 part 'heuristics_by_naming_convention.dart';
 
 class WorkerHeuristics {
-  /// Default output path inference for a given compiler and source file.
-  /// If [outputDir] is provided, output is placed inside [outputDir].
-  static String inferOutput(String compiler, String source,
-      [String? outputDir]) {
-    final fileName = path.basename(source);
-    final ext = switch (compiler) {
-      'exe' => '.exe',
-      'js' => '.js',
-      'wasm' => '.wasm',
-      _ => '.$compiler',
-    };
-
-    if (outputDir != null && outputDir.isNotEmpty) {
-      return path.join(outputDir, '$fileName$ext').replaceAll('\\', '/');
-    }
-
-    switch (compiler) {
-      case 'exe':
-        return 'bin/workers/$fileName.exe';
-      case 'js':
-        return 'web/workers/$fileName.js';
-      case 'wasm':
-        return 'web/workers/$fileName.wasm';
-      default:
-        return 'build/workers/$fileName.$compiler';
-    }
-  }
-
   /// Merges and deduplicates targets from both heuristics for a given [worker].
   static Future<List<CompilationTargets>> resolveTargets(
     WorkerDefinition worker, {
     required String projectRoot,
     Map<String, String>? outputDirs,
     DartFileAnalyzer? analyzer,
+    CompilerRegistry? registry,
   }) async {
     final manifestTargetsByCompiler = <String, CompilationTarget>{
       for (final t in worker.targets) t.compiler: t,
@@ -104,10 +78,10 @@ class WorkerHeuristics {
           source: source,
           output: output,
           defines: defines,
-          optimizationLevel:
-              (manifestTarget != null && manifestTarget.optimizationLevel.isNotEmpty)
-                  ? manifestTarget.optimizationLevel
-                  : worker.optimizationLevel,
+          optimizationLevel: (manifestTarget != null &&
+                  manifestTarget.optimizationLevel.isNotEmpty)
+              ? manifestTarget.optimizationLevel
+              : worker.optimizationLevel,
         );
 
         if (!targets.candidates.any((c) =>
@@ -126,10 +100,11 @@ class WorkerHeuristics {
           entry.value.source.isNotEmpty) {
         final manifestSourceFile = resolveFile(entry.value.source, projectRoot);
         if (manifestSourceFile != null) {
+          final backend =
+              (registry ?? CompilerRegistry.defaultRegistry)[entry.key];
           final output = entry.value.output.isNotEmpty
               ? entry.value.output
-              : inferOutput(
-                  entry.key, entry.value.source, outputDirs?[entry.key]);
+              : backend.inferOutput(entry.value.source, outputDirs?[entry.key]);
           targets.candidates.add((
             method: 'manifest',
             source: entry.value.source,
@@ -153,6 +128,7 @@ class WorkerHeuristics {
     required BuildLogger logger,
     Map<String, String>? outputDirs,
     DartFileAnalyzer? analyzer,
+    CompilerRegistry? registry,
   }) async {
     logger.log('Running diagnostics...');
     final root = projectRoot ?? Directory.current.absolute.path;
@@ -212,7 +188,10 @@ class WorkerHeuristics {
     }
 
     final resolved = await resolveTargets(worker,
-        projectRoot: root, outputDirs: outputDirs, analyzer: fileAnalyzer);
+        projectRoot: root,
+        outputDirs: outputDirs,
+        analyzer: fileAnalyzer,
+        registry: registry);
     logger.log('  [resolveTargets (merged)] ${resolved.length} targets');
     for (final t in resolved) {
       if (t.candidates.isEmpty) {
@@ -238,6 +217,7 @@ class WorkerHeuristics {
     String? projectRoot,
     required BuildLogger logger,
     DartFileAnalyzer? analyzer,
+    CompilerRegistry? registry,
   }) async {
     final fileAnalyzer = analyzer ?? DartFileAnalyzer();
     logger.log('=== Squadron Workers Heuristics Diagnostics ===');
@@ -250,6 +230,7 @@ class WorkerHeuristics {
         logger: logger,
         outputDirs: outputDirs,
         analyzer: fileAnalyzer,
+        registry: registry,
       );
     }
     logger.log('=============================================');
