@@ -90,7 +90,8 @@ Future<StandaloneBuildResult> runStandalone({
 }) async {
   final effectiveRunMode = force ? RunMode.force : runMode;
   final mainLogger = logger ?? getLogger();
-  mainLogger.log('Build hook started at ${DateTime.now()}...');
+  mainLogger.log(
+      'Build hook started at ${DateTime.now()} -- force = $force, concurrency = $concurrency...');
 
   final pckRoot = await SquadronManifest.findPackageRoot();
   final manifest = await SquadronManifest.load(pckRoot, manifestSlug);
