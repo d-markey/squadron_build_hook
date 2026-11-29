@@ -30,6 +30,9 @@ void main() {
       expect(hash1, isNot(equals(0)));
 
       file.writeAsStringSync('Hello World Modified');
+      // On some platforms file system stat modification timestamp precision can be identical within same millisecond tick.
+      // Force a slight delay to ensure file modification timestamp updates.
+      await Future.delayed(const Duration(milliseconds: 50));
       final hash3 = await cache.computeFileHash(file);
       expect(hash3, isNot(equals(hash1)));
     });
@@ -60,9 +63,13 @@ void main() {
         dependencies: [srcFile.path],
       );
 
-      await cache.save(tempDir.path);
+      await cache.save(tempDir.path, 'prod');
 
-      final loadedCache = await BuildCache.load(tempDir.path);
+      final cachePath = BuildCache.cacheFilePath(tempDir.path, 'prod');
+      expect(cachePath.endsWith('build_cache.prod.json'), isTrue);
+      expect(File(cachePath).existsSync(), isTrue);
+
+      final loadedCache = await BuildCache.load(tempDir.path, null, 'prod');
       expect(loadedCache.targets.length, equals(1));
       expect(
         await loadedCache.isTargetUpToDate(target, projectRoot: tempDir.path),

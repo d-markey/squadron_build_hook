@@ -22,6 +22,52 @@ void main() {
       }
     });
 
+    test('validates manifest slug', () {
+      expect(() => validateManifestSlug('prod'), returnsNormally);
+      expect(() => validateManifestSlug('dev-123_test'), returnsNormally);
+      expect(() => validateManifestSlug(null), returnsNormally);
+      expect(() => validateManifestSlug(''), returnsNormally);
+
+      expect(() => validateManifestSlug('prod/dev'), throwsFormatException);
+      expect(() => validateManifestSlug('prod.yaml'), throwsFormatException);
+      expect(() => validateManifestSlug('prod name'), throwsFormatException);
+    });
+
+    test('loads manifest with slug discriminator', () async {
+      final fileYaml =
+          File(path.join(tempDir.path, 'squadron.manifest.prod.yaml'))
+            ..writeAsStringSync('''
+workers:
+  - source: lib/prod_worker.dart
+    targets:
+      - compiler: js
+''');
+
+      final fileYml =
+          File(path.join(tempDir.path, 'squadron.manifest.staging.yml'))
+            ..writeAsStringSync('''
+workers:
+  - source: lib/staging_worker.dart
+    targets:
+      - compiler: js
+''');
+
+      final manifestProd = await SquadronManifest.load(tempDir.path, 'prod');
+      expect(manifestProd, isNotNull);
+      expect(
+          manifestProd!.workers.first.source, equals('lib/prod_worker.dart'));
+      expect(path.basename(manifestProd.manifestFile.path),
+          equals('squadron.manifest.prod.yaml'));
+
+      final manifestStaging =
+          await SquadronManifest.load(tempDir.path, 'staging');
+      expect(manifestStaging, isNotNull);
+      expect(manifestStaging!.workers.first.source,
+          equals('lib/staging_worker.dart'));
+      expect(path.basename(manifestStaging.manifestFile.path),
+          equals('squadron.manifest.staging.yml'));
+    });
+
     test(
         'loads manifest and parses workers, outputs, and defines with worker priority',
         () async {

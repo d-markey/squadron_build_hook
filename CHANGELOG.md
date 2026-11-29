@@ -1,6 +1,7 @@
 ## 0.3.0
 
 - Allow build hook cancellation.
+- Support for multiple manifests (eg. `squadron.manifest.debug.yaml`) via the `slug` parameter.
 
 ## 0.2.0
 

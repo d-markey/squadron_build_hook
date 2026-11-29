@@ -147,6 +147,19 @@ class WorkerDefinition {
   }
 }
 
+final _slugRegex = RegExp(r'^[a-zA-Z0-9_-]+$');
+
+void validateManifestSlug(String? slug) {
+  if (slug == null) return;
+  final trimmed = slug.trim();
+  if (trimmed.isEmpty) return;
+  if (!_slugRegex.hasMatch(trimmed)) {
+    throw FormatException(
+      'Invalid manifest slug "$slug". Manifest slugs may only contain alphanumeric characters, hyphens, and underscores.',
+    );
+  }
+}
+
 class SquadronManifest {
   SquadronManifest({
     required this.manifestFile,
@@ -286,20 +299,34 @@ class SquadronManifest {
   }
 
   /// Locates and loads a manifest from [target] (folder path, file path, or File).
+  /// Optional [slug] specifies a manifest discriminator (e.g. `squadron.manifest.<slug>.yaml`).
   /// Returns `null` if no manifest file exists or could be found.
-  static Future<SquadronManifest?> load(Object target) async {
+  static Future<SquadronManifest?> load(Object target, [String? slug]) async {
+    validateManifestSlug(slug);
+
     var file = await _asFile(target);
     if (file == null) {
       final dir = await _asAbsoluteDir(target);
       if (dir == null) return null;
 
-      final yamlFile = File(path.join(dir.path, 'squadron.manifest.yaml'));
-      if (yamlFile.existsSync()) {
-        file = yamlFile;
-      } else {
-        final bareFile = File(path.join(dir.path, 'squadron.manifest'));
-        if (bareFile.existsSync()) {
-          file = bareFile;
+      final trimmedSlug = slug?.trim();
+      final candidates = (trimmedSlug != null && trimmedSlug.isNotEmpty)
+          ? [
+              'squadron.manifest.$trimmedSlug.yaml',
+              'squadron.manifest.$trimmedSlug.yml',
+              'squadron.manifest.$trimmedSlug',
+            ]
+          : [
+              'squadron.manifest.yaml',
+              'squadron.manifest.yml',
+              'squadron.manifest',
+            ];
+
+      for (final candidate in candidates) {
+        final candidateFile = File(path.join(dir.path, candidate));
+        if (candidateFile.existsSync()) {
+          file = candidateFile;
+          break;
         }
       }
     }

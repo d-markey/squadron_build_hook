@@ -11,6 +11,10 @@ void main(List<String> args) async {
         abbr: 'c',
         defaultsTo: '2',
         help: 'Number of concurrent compilation tasks.')
+    ..addOption('slug',
+        abbr: 's',
+        help:
+            'Manifest slug discriminator (e.g. prod loads squadron.manifest.prod.yaml).')
     ..addFlag('force',
         abbr: 'f',
         defaultsTo: false,
@@ -35,6 +39,7 @@ void main(List<String> args) async {
   }
 
   final concurrency = int.tryParse(argResults['concurrency'] as String) ?? 2;
+  final manifestSlug = argResults['slug'] as String?;
   final force = argResults['force'] as bool;
   final dryRun = argResults['dry-run'] as bool;
   final fullDetails = argResults['full-details'] as bool;
@@ -80,6 +85,7 @@ void main(List<String> args) async {
       runMode: runMode,
       reportMode: reportMode,
       force: force,
+      manifestSlug: manifestSlug,
       token: token,
       logger: logger,
     );

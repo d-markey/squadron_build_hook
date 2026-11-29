@@ -83,6 +83,7 @@ Future<StandaloneBuildResult> runStandalone({
   RunMode runMode = RunMode.normal,
   ReportMode reportMode = ReportMode.normal,
   bool force = false,
+  String? manifestSlug,
   BuildLogger? logger,
   CompilerRegistry? registry,
   CancelationToken? token,
@@ -92,7 +93,7 @@ Future<StandaloneBuildResult> runStandalone({
   mainLogger.log('Build hook started at ${DateTime.now()}...');
 
   final pckRoot = await SquadronManifest.findPackageRoot();
-  final manifest = await SquadronManifest.load(pckRoot);
+  final manifest = await SquadronManifest.load(pckRoot, manifestSlug);
   if (manifest == null) {
     mainLogger.log('No squadron.manifest[.yaml] found in $pckRoot');
     return const StandaloneBuildResult(
@@ -108,7 +109,7 @@ Future<StandaloneBuildResult> runStandalone({
   mainLogger.log(
       'Loaded ${manifest.workers.length} workers from ${path.basename(manifest.manifestFile.path)}.');
 
-  final cache = await BuildCache.load(pckRoot, token);
+  final cache = await BuildCache.load(pckRoot, token, manifestSlug);
   final analyzer = DartFileAnalyzer();
   final compiler =
       WorkerCompiler(projectRoot: pckRoot, registry: registry, token: token);
@@ -248,7 +249,7 @@ Future<StandaloneBuildResult> runStandalone({
   await Future.wait(manifest.workers.map(processWorker));
 
   if (effectiveRunMode != RunMode.dryRun) {
-    await cache.save(pckRoot);
+    await cache.save(pckRoot, manifestSlug);
   }
 
   mainLogger.log('Standalone build summary:');
@@ -288,6 +289,7 @@ Future<void> runSquadronBuildHook(
   RunMode runMode = RunMode.normal,
   ReportMode reportMode = ReportMode.normal,
   bool force = false,
+  String? manifestSlug,
   BuildLogger? logger,
   CompilerRegistry? registry,
   CancelationToken? token,
@@ -311,7 +313,7 @@ Future<void> runSquadronBuildHook(
       mainLogger.log('Build hook started at ${DateTime.now()}...');
 
       final pckRoot = File(input.packageRoot.toFilePath()).absolute.path;
-      final manifest = await SquadronManifest.load(pckRoot);
+      final manifest = await SquadronManifest.load(pckRoot, manifestSlug);
       if (manifest == null) {
         mainLogger.log('No squadron.manifest[.yaml] found in $pckRoot');
         return;
@@ -325,7 +327,7 @@ Future<void> runSquadronBuildHook(
       mainLogger.log(
           'Loaded ${manifest.workers.length} workers from ${path.basename(manifest.manifestFile.path)}.');
 
-      final cache = await BuildCache.load(pckRoot, token);
+      final cache = await BuildCache.load(pckRoot, token, manifestSlug);
       final analyzer = DartFileAnalyzer();
       final dependencies = <String>{};
       final compiler = WorkerCompiler(
@@ -487,7 +489,7 @@ Future<void> runSquadronBuildHook(
       await Future.wait(manifest.workers.map(processWorker));
 
       if (effectiveRunMode != RunMode.dryRun) {
-        await cache.save(pckRoot);
+        await cache.save(pckRoot, manifestSlug);
       }
 
       output.dependencies.addAll(dependencies.map(Uri.file));

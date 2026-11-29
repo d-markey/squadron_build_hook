@@ -84,15 +84,15 @@ class TargetCacheEntry {
 
 class _FileHashEntry {
   _FileHashEntry(this.hash, FileStat stat)
-      : microseconds = stat.modified.microsecondsSinceEpoch,
+      : modified = stat.modified,
         size = stat.size;
 
   final int hash;
-  final int microseconds;
+  final DateTime modified;
   final int size;
 
   bool matchesStat(FileStat stat) =>
-      stat.size == size && stat.modified.microsecondsSinceEpoch == microseconds;
+      stat.size == size && stat.modified.isAtSameMomentAs(modified);
 }
 
 class BuildCache {
@@ -114,11 +114,6 @@ class BuildCache {
     try {
       final stat = file.statSync();
       if (stat.type == FileSystemEntityType.notFound) return 0;
-
-      final cached = _fileHashCache[normPath];
-      if (cached != null && cached.matchesStat(stat)) {
-        return cached.hash;
-      }
 
       final hash = await _computeStreamHash(file.openRead());
       _fileHashCache[normPath] = _FileHashEntry(hash, stat);
@@ -162,16 +157,23 @@ class BuildCache {
     return BuildCache(targets: targetsMap, token: token);
   }
 
-  static String cacheFilePath(String projectRoot) => path.normalize(
-        path.join(projectRoot, '.dart_tool', 'squadron_build_hook',
-            'build_cache.json'),
-      );
+  static String cacheFilePath(String projectRoot, [String? slug]) {
+    validateManifestSlug(slug);
+    final trimmedSlug = slug?.trim();
+    final fileName = (trimmedSlug != null && trimmedSlug.isNotEmpty)
+        ? 'build_cache.$trimmedSlug.json'
+        : 'build_cache.json';
+    return path.normalize(
+      path.join(projectRoot, '.dart_tool', 'squadron_build_hook', fileName),
+    );
+  }
 
   static Future<BuildCache> load(
     String projectRoot, [
     CancelationToken? token,
+    String? slug,
   ]) async {
-    final file = File(cacheFilePath(projectRoot));
+    final file = File(cacheFilePath(projectRoot, slug));
     if (file.existsSync()) {
       try {
         final content = await file.readAsString();
@@ -186,8 +188,8 @@ class BuildCache {
     return BuildCache(token: token);
   }
 
-  Future<void> save(String projectRoot) async {
-    final file = File(cacheFilePath(projectRoot));
+  Future<void> save(String projectRoot, [String? slug]) async {
+    final file = File(cacheFilePath(projectRoot, slug));
     await file.parent.create(recursive: true);
     final encoder = const JsonEncoder.withIndent('  ');
     await file.writeAsString(encoder.convert(toJson()));
