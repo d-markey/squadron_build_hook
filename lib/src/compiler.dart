@@ -1,3 +1,5 @@
+import 'package:cancelation_token/cancelation_token.dart';
+
 import 'backends/compiler_registry.dart';
 import 'utils.dart';
 
@@ -5,10 +7,12 @@ class WorkerCompiler {
   WorkerCompiler({
     required this.projectRoot,
     CompilerRegistry? registry,
+    this.token,
   }) : registry = registry ?? CompilerRegistry.defaultRegistry;
 
   final String projectRoot;
   final CompilerRegistry registry;
+  final CancelationToken? token;
 
   Future<CompilationResult> compile({
     required String compiler,
@@ -28,6 +32,7 @@ class WorkerCompiler {
       defines: defines,
       depfile: depfile,
       logger: logger,
+      token: token,
     );
   }
 }

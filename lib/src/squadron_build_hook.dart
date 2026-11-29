@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cancelation_token/cancelation_token.dart';
 import 'package:code_assets/code_assets.dart';
 import 'package:hooks/hooks.dart';
 import 'package:path/path.dart' as path;
@@ -84,6 +85,7 @@ Future<StandaloneBuildResult> runStandalone({
   bool force = false,
   BuildLogger? logger,
   CompilerRegistry? registry,
+  CancelationToken? token,
 }) async {
   final effectiveRunMode = force ? RunMode.force : runMode;
   final mainLogger = logger ?? getLogger();
@@ -106,9 +108,10 @@ Future<StandaloneBuildResult> runStandalone({
   mainLogger.log(
       'Loaded ${manifest.workers.length} workers from ${path.basename(manifest.manifestFile.path)}.');
 
-  final cache = await BuildCache.load(pckRoot);
+  final cache = await BuildCache.load(pckRoot, token);
   final analyzer = DartFileAnalyzer();
-  final compiler = WorkerCompiler(projectRoot: pckRoot, registry: registry);
+  final compiler =
+      WorkerCompiler(projectRoot: pckRoot, registry: registry, token: token);
   final semaphore = Semaphore(concurrency, maxCount: concurrency);
 
   int totalAssociatedTargets = 0;
@@ -119,6 +122,8 @@ Future<StandaloneBuildResult> runStandalone({
   final notCompiledWorkers = <String>[];
 
   Future<void> processWorker(WorkerDefinition worker) async {
+    await token?.refreshAndThrowIfCanceled();
+
     final workerLogger =
         getLogger(tag: path.basename(worker.source), log: mainLogger.log);
 
@@ -285,6 +290,7 @@ Future<void> runSquadronBuildHook(
   bool force = false,
   BuildLogger? logger,
   CompilerRegistry? registry,
+  CancelationToken? token,
 }) async {
   final effectiveRunMode = force ? RunMode.force : runMode;
   await build(args, (input, output) async {
@@ -319,10 +325,11 @@ Future<void> runSquadronBuildHook(
       mainLogger.log(
           'Loaded ${manifest.workers.length} workers from ${path.basename(manifest.manifestFile.path)}.');
 
-      final cache = await BuildCache.load(pckRoot);
+      final cache = await BuildCache.load(pckRoot, token);
       final analyzer = DartFileAnalyzer();
       final dependencies = <String>{};
-      final compiler = WorkerCompiler(projectRoot: pckRoot, registry: registry);
+      final compiler = WorkerCompiler(
+          projectRoot: pckRoot, registry: registry, token: token);
       final semaphore = Semaphore(concurrency, maxCount: concurrency);
 
       int totalAssociatedTargets = 0;

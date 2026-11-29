@@ -1,3 +1,7 @@
+## 0.3.0
+
+- Allow build hook cancellation.
+
 ## 0.2.0
 
 - **Per-Worker Content Hash Caching**: Implemented a robust persistent per-worker and per-target build cache (`.dart_tool/squadron_build_hook/build_cache.json`) using fast 64-bit FNV-1a content hashing of source files and dependency trees. Unchanged worker targets are automatically skipped during builds, drastically improving incremental build speed.

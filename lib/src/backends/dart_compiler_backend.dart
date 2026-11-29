@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:cancelation_token/cancelation_token.dart';
 import 'package:path/path.dart' as path;
 
 import '../compiler.dart';
@@ -70,6 +71,7 @@ abstract class DartCompilerBackend extends CompilerBackend {
     Map<String, String>? defines,
     String? depfile,
     required BuildLogger logger,
+    CancelationToken? token,
   }) async {
     final resolvedSource =
         path.isAbsolute(source) ? source : path.join(projectRoot, source);
@@ -114,6 +116,7 @@ abstract class DartCompilerBackend extends CompilerBackend {
       ...defineArgs,
     ];
 
+    await token?.refreshAndThrowIfCanceled();
     logger.log('*** dart ${args.join(' ')}');
     final process = await Process.start(
       'dart',
@@ -122,6 +125,15 @@ abstract class DartCompilerBackend extends CompilerBackend {
       runInShell: true,
       includeParentEnvironment: true,
     );
+    token?.onCanceled.then((_) {
+      try {
+        logger.log('Killing compilation process for "$source"...');
+        process.kill();
+        logger.log('Compilation process for "$source" killed.');
+      } catch (_) {
+        logger.log('Failed to kill compilation process for "$source".');
+      }
+    });
 
     final (:exitCode, :outputLines) = await process.result;
     final dependencies = <String>[];

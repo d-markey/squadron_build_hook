@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cancelation_token/cancelation_token.dart';
 import 'package:path/path.dart' as path;
 
 import '../compiler.dart';
@@ -38,5 +39,6 @@ abstract class CompilerBackend {
     Map<String, String>? defines,
     String? depfile,
     required BuildLogger logger,
+    CancelationToken? token,
   });
 }

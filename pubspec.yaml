@@ -1,14 +1,15 @@
 name: squadron_build_hook
 description: Dart build hook to compile Squadron Workers during your app's build process.
-version: 0.2.0
+version: 0.3.0
 repository: https://github.com/d-markey/squadron_build_hook
 
 environment:
   sdk: ^3.4.0
 
 dependencies:
-  synchronize: any
-  hooks: any
+  synchronize: ^1.1.1
+  cancelation_token: any
+  hooks: 2.2.0
   code_assets: any
   data_assets: any
   args: any

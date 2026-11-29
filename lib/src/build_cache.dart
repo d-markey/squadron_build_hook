@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cancelation_token/cancelation_token.dart';
 import 'package:path/path.dart' as path;
 
 import 'manifest.dart';
@@ -97,8 +98,11 @@ class _FileHashEntry {
 class BuildCache {
   BuildCache({
     Map<String, TargetCacheEntry>? targets,
+    this.token,
   })  : targets = targets ?? {},
         _fileHashCache = {};
+
+  final CancelationToken? token;
 
   final Map<String, TargetCacheEntry> targets;
   final Map<String, _FileHashEntry> _fileHashCache;
@@ -106,36 +110,42 @@ class BuildCache {
 
   int get cachedFileCount => _fileHashCache.length;
 
-  Future<int> computeFileHash(File file, [String? projectRoot]) async {
+  Future<int> _computeFileHash(File file, String normPath) async {
+    try {
+      final stat = file.statSync();
+      if (stat.type == FileSystemEntityType.notFound) return 0;
+
+      final cached = _fileHashCache[normPath];
+      if (cached != null && cached.matchesStat(stat)) {
+        return cached.hash;
+      }
+
+      final hash = await _computeStreamHash(file.openRead());
+      _fileHashCache[normPath] = _FileHashEntry(hash, stat);
+      return hash;
+    } catch (_) {
+      return 0;
+    } finally {
+      _inFlightHashes.remove(normPath);
+    }
+  }
+
+  Future<int> computeFileHash(File file, [String? projectRoot]) {
+    token?.throwIfCanceled();
+
     final normPath = normalizePath(file.path, projectRoot);
     final inFlightHash = _inFlightHashes[normPath];
     if (inFlightHash != null) return inFlightHash;
 
-    final future = (() async {
-      try {
-        final stat = file.statSync();
-        if (stat.type == FileSystemEntityType.notFound) return 0;
-
-        final cached = _fileHashCache[normPath];
-        if (cached != null && cached.matchesStat(stat)) {
-          return cached.hash;
-        }
-
-        final hash = await _computeStreamHash(file.openRead());
-        _fileHashCache[normPath] = _FileHashEntry(hash, stat);
-        return hash;
-      } catch (_) {
-        return 0;
-      } finally {
-        _inFlightHashes.remove(normPath);
-      }
-    })();
-
+    final future = _computeFileHash(file, normPath);
     _inFlightHashes[normPath] = future;
     return future;
   }
 
-  factory BuildCache.fromJson(Map<String, dynamic> json) {
+  factory BuildCache.fromJson(
+    Map<String, dynamic> json, [
+    CancelationToken? token,
+  ]) {
     final rawTargets = json['targets'] as Map<String, dynamic>? ?? {};
     final targetsMap = <String, TargetCacheEntry>{};
     for (final entry in rawTargets.entries) {
@@ -149,7 +159,7 @@ class BuildCache {
         );
       }
     }
-    return BuildCache(targets: targetsMap);
+    return BuildCache(targets: targetsMap, token: token);
   }
 
   static String cacheFilePath(String projectRoot) => path.normalize(
@@ -157,22 +167,23 @@ class BuildCache {
             'build_cache.json'),
       );
 
-  static Future<BuildCache> load(String projectRoot) async {
+  static Future<BuildCache> load(
+    String projectRoot, [
+    CancelationToken? token,
+  ]) async {
     final file = File(cacheFilePath(projectRoot));
-    if (!file.existsSync()) {
-      return BuildCache();
+    if (file.existsSync()) {
+      try {
+        final content = await file.readAsString();
+        if (content.trim().isNotEmpty) {
+          var doc = jsonDecode(content);
+          if (doc is Map) {
+            return BuildCache.fromJson(doc.cast<String, dynamic>(), token);
+          }
+        }
+      } catch (_) {}
     }
-    try {
-      final content = await file.readAsString();
-      if (content.trim().isEmpty) return BuildCache();
-      final doc = jsonDecode(content);
-      if (doc is Map<String, dynamic>) {
-        return BuildCache.fromJson(doc);
-      } else if (doc is Map) {
-        return BuildCache.fromJson(doc.cast<String, dynamic>());
-      }
-    } catch (_) {}
-    return BuildCache();
+    return BuildCache(token: token);
   }
 
   Future<void> save(String projectRoot) async {

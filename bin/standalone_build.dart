@@ -1,8 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:args/args.dart';
-
-import '../lib/src/squadron_build_hook.dart';
+import 'package:cancelation_token/cancelation_token.dart';
+import 'package:squadron_build_hook/squadron_build_hook.dart';
 
 void main(List<String> args) async {
   final parser = ArgParser()
@@ -28,19 +29,9 @@ void main(List<String> args) async {
   ArgResults argResults;
   try {
     argResults = parser.parse(args);
+    if (argResults['help'] == true) printUsage(parser);
   } catch (e) {
-    print('Error: $e');
-    print(
-        'Usage: dart run squadron_build_hook:standalone_build [options] [directory]');
-    print(parser.usage);
-    exit(-1);
-  }
-
-  if (argResults['help'] == true) {
-    print(
-        'Usage: dart run squadron_build_hook:standalone_build [options] [directory]');
-    print(parser.usage);
-    exit(0);
+    printUsage(parser, e);
   }
 
   final concurrency = int.tryParse(argResults['concurrency'] as String) ?? 2;
@@ -62,18 +53,53 @@ void main(List<String> args) async {
   }
 
   final initialDir = Directory.current;
+  final logger = getLogger(tag: 'HOOK');
+
+  StreamSubscription<ProcessSignal>? sigintSub;
+  StreamSubscription<ProcessSignal>? sigtermSub;
+
   try {
+    final token = CancelableToken();
+    token.onCanceled.then((ex) => logger.log('Cancelling build hook...'));
+
+    sigintSub = ProcessSignal.sigint.watch().listen(
+          (_) => token.cancel(CanceledException('Received SIGINT')),
+          onError: (_) {},
+        );
+
+    if (!Platform.isWindows) {
+      sigtermSub = ProcessSignal.sigterm.watch().listen(
+            (_) => token.cancel(CanceledException('Received SIGTERM')),
+            onError: (_) {},
+          );
+    }
+
     Directory.current = targetDir;
     final result = await runStandalone(
       concurrency: concurrency,
       runMode: runMode,
       reportMode: reportMode,
       force: force,
+      token: token,
+      logger: logger,
     );
     if (!result.success) {
       exitCode = 1;
     }
+  } on CanceledException catch (ex) {
+    logger.log('Build hook cancelled: ${ex.message}.');
   } finally {
+    sigintSub?.cancel();
+    sigtermSub?.cancel();
     Directory.current = initialDir;
   }
+}
+
+Never printUsage(ArgParser parser, [Object? error]) {
+  if (error != null) print('Error: $error');
+  print(
+    'Usage: dart run squadron_build_hook:standalone_build [options] [directory]',
+  );
+  print(parser.usage);
+  exit((error == null) ? 0 : -1);
 }

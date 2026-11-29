@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'package:cancelation_token/cancelation_token.dart';
 import 'package:path/path.dart' as path;
 import 'package:squadron_build_hook/squadron_build_hook.dart';
 import 'package:test/test.dart';
@@ -39,6 +40,7 @@ class FakeCompilerBackend extends CompilerBackend {
     Map<String, String>? defines,
     String? depfile,
     required BuildLogger logger,
+    CancelationToken? token,
   }) async {
     compileCallCount++;
     final outFile =
