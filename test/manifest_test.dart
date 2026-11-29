@@ -34,18 +34,16 @@ void main() {
     });
 
     test('loads manifest with slug discriminator', () async {
-      final fileYaml =
-          File(path.join(tempDir.path, 'squadron.manifest.prod.yaml'))
-            ..writeAsStringSync('''
+      await File(path.join(tempDir.path, 'squadron.manifest.prod.yaml'))
+        ..writeAsString('''
 workers:
   - source: lib/prod_worker.dart
     targets:
       - compiler: js
 ''');
 
-      final fileYml =
-          File(path.join(tempDir.path, 'squadron.manifest.staging.yml'))
-            ..writeAsStringSync('''
+      await File(path.join(tempDir.path, 'squadron.manifest.staging.yml'))
+        ..writeAsString('''
 workers:
   - source: lib/staging_worker.dart
     targets:
